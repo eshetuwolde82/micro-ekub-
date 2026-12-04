@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>አነስተኛ እቁብ — Micro Ekub</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --success: #15803d;
+      --warn: #b45309;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: #fff; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center;
+      position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 8px rgba(0,0,0,.12);
+    }
+    header h1 { margin: 0; font-size: 18px; }
+    .container { max-width: 680px; margin: 0 auto; padding: 16px; }
+    .card {
+      background: var(--card); border-radius: 14px; padding: 18px; margin-bottom: 14px;
+      border: 1px solid var(--border); box-shadow: 0 2px 6px rgba(15,23,42,.04);
+    }
+    h2, h3 { margin-top: 0; }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; color: #334155; }
+    input, select {
+      width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 10px;
+      font-size: 15px; background: #fff;
+    }
+    button {
+      background: var(--primary); color: #fff; border: none; border-radius: 10px;
+      padding: 11px 16px; font-size: 15px; font-weight: 600; cursor: pointer;
+    }
+    button:hover { background: var(--primary-dark); }
+    button.secondary { background: #e2e8f0; color: var(--text); }
+    button.success { background: var(--success); }
+    button.small { padding: 7px 12px; font-size: 13px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .row > * { flex: 1; min-width: 120px; }
+    .badge {
+      display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    }
+    .badge.won { background: #dcfce7; color: var(--success); }
+    .badge.wait { background: #fef3c7; color: var(--warn); }
+    .member-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 0; border-bottom: 1px solid var(--border); gap: 8px;
+    }
+    .member-item:last-child { border-bottom: none; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .hidden { display: none; }
+    .winner-box {
+      background: #ecfdf5; border: 2px solid #10b981; border-radius: 14px;
+      padding: 16px; text-align: center; margin: 12px 0;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🪙 አነስተኛ እቁብ</h1>
+  <button id="logoutBtn" class="small secondary hidden" onclick="logout()">ውጣ</button>
+</header>
+
+<div class="container">
+  <!-- AUTH SECTION -->
+  <div id="authSection" class="card">
+    <h2 id="authTitle">ይግቡ</h2>
+    <div id="signupFields" class="hidden">
+      <label>ሙሉ ስም</label>
+      <input id="fullName" type="text" placeholder="ለምሳሌ፡ አበበ ከበደ" />
+      <label>ስልክ ቁጥር</label>
+      <input id="phone" type="tel" placeholder="0911..." />
+    </div>
+    <label>ኢሜይል</label>
+    <input id="email" type="email" placeholder="name@example.com" />
+    <label>የይለፍ ቃል (Password)</label>
+    <input id="password" type="password" placeholder="ቢያንስ 6 ፊደላት" />
+    <div style="margin-top:16px;" class="row">
+      <button onclick="handleAuth()" id="authSubmitBtn">ግባ</button>
+      <button type="button" class="secondary" onclick="toggleAuthMode()" id="toggleAuthBtn">አዲስ አካውንት ክፈት</button>
+    </div>
+    <p id="authMsg" class="muted"></p>
+  </div>
+
+  <!-- DASHBOARD SECTION -->
+  <div id="dashSection" class="hidden">
+    <div class="card">
+      <h3>እቁብ ይፍጠሩ ወይም ይቀላቀሉ</h3>
+      <div class="row">
+        <button onclick="togglePanel('createPanel')">+ አዲስ እቁብ</button>
+        <button class="secondary" onclick="togglePanel('joinPanel')">በኮድ ይቀላቀሉ</button>
+      </div>
+
+      <div id="createPanel" class="hidden" style="margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
+        <label>የእቁቡ ስም</label>
+        <input id="ekubName" type="text" placeholder="ለምሳሌ፡ የሰፈር ወርሃዊ እቁብ" />
+        <div class="row">
+          <div>
+            <label>መዋጮ (በብር)</label>
+            <input id="ekubAmount" type="number" placeholder="500" />
+          </div>
+          <div>
+            <label>የአባላት ብዛት</label>
+            <input id="ekubMax" type="number" placeholder="10" />
+          </div>
+        </div>
+        <label>ጊዜ</label>
+        <select id="ekubFreq">
+          <option value="Weekly">በየሳምንቱ (Weekly)</option>
+          <option value="Monthly">በየወሩ (Monthly)</option>
+        </select>
+        <button style="margin-top:12px; width:100%;" onclick="createEkub()">እቁቡን ፍጠር</button>
+      </div>
+
+      <div id="joinPanel" class="hidden" style="margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
+        <label>የመጋበዣ ኮድ ያስገቡ</label>
+        <input id="joinCode" type="text" placeholder="ለምሳሌ፡ EK-4821" />
+        <button style="margin-top:12px; width:100%;" onclick="joinEkub()">ተቀላቀል</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>የእኔ እቁቦች</h3>
+      <div id="ekubList" class="muted">በመጫን ላይ...</div>
+    </div>
+  </div>
+
+  <!-- EKUB DETAIL SECTION -->
+  <div id="detailSection" class="hidden">
+    <button class="secondary small" style="margin-bottom:12px;" onclick="backToDash()">← ወደ እቁቦች ተመለስ</button>
+    <div class="card" id="ekubHeaderCard"></div>
+    <div id="winnerBanner" class="winner-box hidden"></div>
+    <div class="card">
+      <h3>አባላት እና ክፍያ</h3>
+      <div id="membersList"></div>
+      <div id="adminControls" class="hidden" style="margin-top:16px;">
+        <button class="success" style="width:100%;" onclick="drawLottery()">🎲 እጣ አውጣ (Draw Lottery)</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const SUPABASE_URL = 'https://xrlbkfwylrkjdqssqphx.supabase.co';
+  const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  let currentUser = null;
+  let isSignUp = false;
+  let activeEkub = null;
+  let activeMembers = [];
+
+  function togglePanel(id) {
+    document.getElementById(id).classList.toggle('hidden');
+  }
+
+  function toggleAuthMode() {
+    isSignUp = !isSignUp;
+    document.getElementById('signupFields').classList.toggle('hidden', !isSignUp);
+    document.getElementById('authTitle').innerText = isSignUp ? 'አዲስ አካውንት ይክፈቱ' : 'ይግቡ';
+    document.getElementById('authSubmitBtn').innerText = isSignUp ? 'ተመዝገብ' : 'ግባ';
+    document.getElementById('toggleAuthBtn').innerText = isSignUp ? 'አካውንት አለዎት? ይግቡ' : 'አዲስ አካውንት ክፈት';
+  }
+
+  async function handleAuth() {
+    const email = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value.trim();
+    const msg = document.getElementById('authMsg');
+    msg.innerText = 'በመጠባበቅ ላይ...';
+
+    try {
+      if (isSignUp) {
+        const fullName = document.getElementById('fullName').value.trim();
+        const phone = document.getElementById('phone').value.trim();
+        const { data, error } = await sb.auth.signUp({ email, password });
+        if (error) throw error;
+        if (data.user) {
+          await sb.from('users').insert({ id: data.user.id, full_name: fullName || email, phone_number: phone || email });
+        }
+        msg.innerText = 'ተመዝግበዋል! ኢሜይል ማረጋገጫ ካስፈለገ ያረጋግጡ ወይም ይግቡ።';
+      } else {
+        const { error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        msg.innerText = '';
+      }
+      await checkSession();
+    } catch (err) {
+      msg.innerText = 'ስህተት: ' + err.message;
+    }
+  }
+
+  async function logout() {
+    await sb.auth.signOut();
+    currentUser = null;
+    document.getElementById('logoutBtn').classList.add('hidden');
+    document.getElementById('dashSection').classList.add('hidden');
+    document.getElementById('detailSection').classList.add('hidden');
+    document.getElementById('authSection').classList.remove('hidden');
+  }
+
+  async function checkSession() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (session?.user) {
+      currentUser = session.user;
+      document.getElementById('authSection').classList.add('hidden');
+      document.getElementById('detailSection').classList.add('hidden');
+      document.getElementById('dashSection').classList.remove('hidden');
+      document.getElementById('logoutBtn').classList.remove('hidden');
+      await loadEkubs();
+    }
+  }
+
+  async function loadEkubs() {
+    const listEl = document.getElementById('ekubList');
+    const { data, error } = await sb
+      .from('ekub_members')
+      .select('ekubs(*)')
+      .eq('user_id', currentUser.id);
+
+    if (error) { listEl.innerText = 'ስህተት: ' + error.message; return; }
+    const ekubs = (data || []).map(r => r.ekubs).filter(Boolean);
+    if (!ekubs.length) {
+      listEl.innerHTML = 'እስካሁን እቁብ የለዎትም። ከላይ "+ አዲስ እቁብ" ይጫኑ።';
+      return;
+    }
+
+    listEl.innerHTML = ekubs.map(e => `
+      <div class="member-item" onclick='openEkub(${JSON.stringify(e).replace(/'/g, "&#39;")})' style="cursor:pointer;">
+        <div>
+          <strong>${e.name}</strong><br/>
+          <span class="muted">መዋጮ: ${e.amount} ብር • ${e.frequency} • ኮድ: <b>${e.invite_code}</b></span>
+        </div>
+        <span>›</span>
+      </div>
+    `).join('');
+  }
+
+  async function createEkub() {
+    const name = document.getElementById('ekubName').value.trim();
+    const amount = Number(document.getElementById('ekubAmount').value);
+    const maxMembers = Number(document.getElementById('ekubMax').value);
+    const frequency = document.getElementById('ekubFreq').value;
+    if (!name || !amount || !maxMembers) return alert('ሁሉንም መረጃዎች ያስገቡ');
+
+    const inviteCode = 'EK-' + Math.floor(1000 + Math.random() * 9000);
+    const { data: ekub, error } = await sb.from('ekubs').insert({
+      name, amount, frequency, max_members: maxMembers,
+      invite_code: inviteCode, admin_id: currentUser.id
+    }).select().single();
+
+    if (error) return alert('ስህተት: ' + error.message);
+    await sb.from('ekub_members').insert({ ekub_id: ekub.id, user_id: currentUser.id });
+    await loadEkubs();
+    togglePanel('createPanel');
+  }
+
+  async function joinEkub() {
+    const code = document.getElementById('joinCode').value.trim().toUpperCase();
+    const { data: ekub } = await sb.from('ekubs').select('*').eq('invite_code', code).maybeSingle();
+    if (!ekub) return alert('የተሳሳተ የመጋበዣ ኮድ ነው');
+
+    const { error } = await sb.from('ekub_members').insert({ ekub_id: ekub.id, user_id: currentUser.id });
+    if (error) return alert('መቀላቀል አልተቻለም: ' + error.message);
+    await loadEkubs();
+    togglePanel('joinPanel');
+  }
+
+  async function openEkub(ekub) {
+    activeEkub = ekub;
+    document.getElementById('dashSection').classList.add('hidden');
+    document.getElementById('detailSection').classList.remove('hidden');
+    document.getElementById('winnerBanner').classList.add('hidden');
+
+    document.getElementById('ekubHeaderCard').innerHTML = `
+      <h2>${ekub.name}</h2>
+      <p class="muted">መዋጮ: <b>${ekub.amount} ብር</b> | አባላት: <b>${ekub.max_members}</b> | የመጋበዣ ኮድ: <b>${ekub.invite_code}</b></p>
+    `;
+    document.getElementById('adminControls').classList.toggle('hidden', ekub.admin_id !== currentUser.id);
+    await loadMembers();
+  }
+
+  async function loadMembers() {
+    const { data } = await sb
+      .from('ekub_members')
+      .select('*, users(full_name, phone_number)')
+      .eq('ekub_id', activeEkub.id);
+
+    activeMembers = data || [];
+    const el = document.getElementById('membersList');
+    if (!activeMembers.length) { el.innerText = 'አባላት የሉም'; return; }
+
+    el.innerHTML = activeMembers.map(m => `
+      <div class="member-item">
+        <div>
+          <strong>${m.users?.full_name || 'አባል'}</strong><br/>
+          <span class="muted">${m.users?.phone_number || ''}</span>
+        </div>
+        <span class="badge ${m.has_won ? 'won' : 'wait'}">${m.has_won ? 'እጣ ደርሶታል' : 'በመጠባበቅ ላይ'}</span>
+      </div>
+    `).join('');
+  }
+
+  async function drawLottery() {
+    const eligible = activeMembers.filter(m => !m.has_won);
+    if (!eligible.length) return alert('ሁሉም አባላት እጣ ደርሷቸዋል!');
+
+    const winner = eligible[Math.floor(Math.random() * eligible.length)];
+    await sb.from('ekub_members').update({ has_won: true }).eq('id', winner.id);
+
+    const total = Number(activeEkub.amount) * activeMembers.length;
+    const banner = document.getElementById('winnerBanner');
+    banner.classList.remove('hidden');
+    banner.innerHTML = `
+      <h3>🎉 የዚህ ዙር አሸናፊ 🎉</h3>
+      <p style="font-size:20px; font-weight:800; margin:6px 0;">${winner.users?.full_name || 'አሸናፊ'}</p>
+      <p class="muted">ጠቅላላ መጠን: <b>${total} ብር</b></p>
+    `;
+    await loadMembers();
+  }
+
+  function backToDash() {
+    document.getElementById('detailSection').classList.add('hidden');
+    document.getElementById('dashSection').classList.remove('hidden');
+    loadEkubs();
+  }
+
+  checkSession();
+</script>
+</body>
+</html>
