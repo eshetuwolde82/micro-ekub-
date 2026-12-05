@@ -68,6 +68,10 @@
       background: #f8fafc; border: 1px dashed #94a3b8; border-radius: 12px;
       padding: 14px; margin-bottom: 16px;
     }
+    .pay-info-box {
+      background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 10px;
+      padding: 10px 12px; margin-top: 10px; font-size: 14px;
+    }
   </style>
 </head>
 <body>
@@ -125,6 +129,8 @@
           <option value="Weekly">በየሳምንቱ (Weekly)</option>
           <option value="Monthly">በየወሩ (Monthly)</option>
         </select>
+        <label>የመክፈያ ቴሌብር / የባንክ አካውንት (ለአባላት እንዲታይ)</label>
+        <input id="ekubPaymentInfo" type="text" placeholder="ለምሳሌ፡ Telebirr 0911... / CBE 1000..." />
         <button style="margin-top:12px; width:100%;" onclick="createEkub()">እቁቡን ፍጠር</button>
       </div>
 
@@ -160,6 +166,30 @@
           </div>
         </div>
         <button style="margin-top:10px; width:100%;" onclick="addManualMember()">አባሉን መዝግብ</button>
+      </div>
+
+      <!-- PAYMENT RECORD BOX -->
+      <div class="add-box">
+        <h4 style="margin:0 0 8px;">💳 ክፍያ መመዝገቢያ (Record Payment)</h4>
+        <div class="row">
+          <div>
+            <label style="margin-top:0;">አባል ይምረጡ</label>
+            <select id="payMemberSelect"></select>
+          </div>
+          <div>
+            <label style="margin-top:0;">የክፍያ ዘዴ</label>
+            <select id="payMethodSelect">
+              <option value="Telebirr">Telebirr (ቴሌብር)</option>
+              <option value="CBE">CBE (ንግድ ባንክ)</option>
+              <option value="Awash">Awash Bank</option>
+              <option value="Abyssinia">Bank of Abyssinia</option>
+              <option value="Cash">Cash (በጥሬ ገንዘብ)</option>
+            </select>
+          </div>
+        </div>
+        <label>የደረሰኝ ቁጥር / ማስታወሻ (Transaction Ref)</label>
+        <input id="payRefInput" type="text" placeholder="ለምሳሌ፡ FT26339... ወይም በእጅ የተከፈለ" />
+        <button style="margin-top:10px; width:100%;" onclick="recordPayment()">✓ ክፍያ መዝግብ (Mark Paid)</button>
       </div>
 
       <h3>አባላት እና ክፍያ (<span id="memberCountLabel">0</span>)</h3>
@@ -273,16 +303,18 @@
     const amount = Number(document.getElementById('ekubAmount').value);
     const maxMembers = Number(document.getElementById('ekubMax').value);
     const frequency = document.getElementById('ekubFreq').value;
+    const paymentInfo = document.getElementById('ekubPaymentInfo').value.trim();
     if (!name || !amount || !maxMembers) return alert('ሁሉንም መረጃዎች ያስገቡ');
 
     const inviteCode = 'EK-' + Math.floor(1000 + Math.random() * 9000);
     const { data: ekub, error } = await sb.from('ekubs').insert({
       name, amount, frequency, max_members: maxMembers,
+      payment_info: paymentInfo || null,
       invite_code: inviteCode, admin_id: currentUser.id
     }).select().single();
 
     if (error) return alert('ስህተት: ' + error.message);
-    await sb.from('ekub_members').insert({ ekub_id: ekub.id, user_id: currentUser.id, has_won: false });
+    await sb.from('ekub_members').insert({ ekub_id: ekub.id, user_id: currentUser.id, has_won: false, has_paid: false });
     await loadEkubs();
     togglePanel('createPanel');
   }
@@ -292,7 +324,7 @@
     const { data: ekub } = await sb.from('ekubs').select('*').eq('invite_code', code).maybeSingle();
     if (!ekub) return alert('የተሳሳተ የመጋበዣ ኮድ ነው');
 
-    const { error } = await sb.from('ekub_members').insert({ ekub_id: ekub.id, user_id: currentUser.id, has_won: false });
+    const { error } = await sb.from('ekub_members').insert({ ekub_id: ekub.id, user_id: currentUser.id, has_won: false, has_paid: false });
     if (error) return alert('መቀላቀል አልተቻለም: ' + error.message);
     await loadEkubs();
     togglePanel('joinPanel');
@@ -308,6 +340,7 @@
     document.getElementById('ekubHeaderCard').innerHTML = `
       <h2>${ekub.name}</h2>
       <p class="muted">መዋጮ: <b>${ekub.amount} ብር</b> | አባላት: <b>${ekub.max_members}</b> | የመጋበዣ ኮድ: <b>${ekub.invite_code}</b></p>
+      ${ekub.payment_info ? `<div class="pay-info-box">💳 <b>የመክፈያ አካውንት፦</b> ${ekub.payment_info}</div>` : ''}
     `;
     document.getElementById('adminControls').classList.toggle('hidden', !isAdmin);
     document.getElementById('adminAddBox').classList.toggle('hidden', !isAdmin);
@@ -333,15 +366,35 @@
     await loadMembers();
   }
 
+  async function recordPayment() {
+    const memberId = document.getElementById('payMemberSelect').value;
+    const method = document.getElementById('payMethodSelect').value;
+    const ref = document.getElementById('payRefInput').value.trim();
+    if (!memberId) return alert('አባል ይምረጡ');
+
+    const { error } = await sb.from('ekub_members').update({
+      has_paid: true,
+      payment_method: method,
+      payment_ref: ref || null
+    }).eq('id', memberId);
+
+    if (error) return alert('ክፍያ መመዝገብ አልተቻለም: ' + error.message);
+    document.getElementById('payRefInput').value = '';
+    await loadMembers();
+  }
+
   async function togglePaid(memberId, currentStatus) {
     if (activeEkub.admin_id !== currentUser.id) return;
-    await sb.from('ekub_members').update({ has_paid: !currentStatus }).eq('id', memberId);
+    await sb.from('ekub_members').update({
+      has_paid: !currentStatus,
+      payment_method: !currentStatus ? 'Cash' : null
+    }).eq('id', memberId);
     await loadMembers();
   }
 
   async function resetPayments() {
     if (!confirm('የሁሉንም አባላት ክፍያ ለአዲስ ዙር ዳግም ይጀመር?')) return;
-    await sb.from('ekub_members').update({ has_paid: false }).eq('ekub_id', activeEkub.id);
+    await sb.from('ekub_members').update({ has_paid: false, payment_method: null, payment_ref: null }).eq('ekub_id', activeEkub.id);
     await loadMembers();
   }
 
@@ -353,6 +406,13 @@
 
     activeMembers = data || [];
     document.getElementById('memberCountLabel').innerText = `${activeMembers.length} / ${activeEkub.max_members}`;
+
+    const selectEl = document.getElementById('payMemberSelect');
+    selectEl.innerHTML = activeMembers.map(m => {
+      const name = m.member_name || m.users?.full_name || 'አባል';
+      return `<option value="${m.id}">${name}</option>`;
+    }).join('');
+
     const el = document.getElementById('membersList');
     if (!activeMembers.length) { el.innerText = 'አባላት የሉም'; return; }
 
@@ -360,11 +420,14 @@
     el.innerHTML = activeMembers.map(m => {
       const displayName = m.member_name || m.users?.full_name || 'አባል';
       const displayPhone = m.member_phone || m.users?.phone_number || '';
+      const payDetails = m.has_paid
+        ? ` • <b>${m.payment_method || 'Paid'}</b>${m.payment_ref ? ` (${m.payment_ref})` : ''}`
+        : '';
       return `
         <div class="member-item">
           <div>
             <strong>${displayName}</strong><br/>
-            <span class="muted">${displayPhone}</span>
+            <span class="muted">${displayPhone}${payDetails}</span>
           </div>
           <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
             <span onclick="togglePaid('${m.id}', ${!!m.has_paid})"
