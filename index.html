@@ -51,6 +51,8 @@
     }
     .badge.won { background: #dcfce7; color: var(--success); }
     .badge.wait { background: #fef3c7; color: var(--warn); }
+    .badge.paid { background: #dbeafe; color: #1d4ed8; }
+    .badge.unpaid { background: #fee2e2; color: #b91c1c; }
     .member-item {
       display: flex; justify-content: space-between; align-items: center;
       padding: 12px 0; border-bottom: 1px solid var(--border); gap: 8px;
@@ -61,6 +63,10 @@
     .winner-box {
       background: #ecfdf5; border: 2px solid #10b981; border-radius: 14px;
       padding: 16px; text-align: center; margin: 12px 0;
+    }
+    .add-box {
+      background: #f8fafc; border: 1px dashed #94a3b8; border-radius: 12px;
+      padding: 14px; margin-bottom: 16px;
     }
   </style>
 </head>
@@ -140,11 +146,28 @@
     <button class="secondary small" style="margin-bottom:12px;" onclick="backToDash()">← ወደ እቁቦች ተመለስ</button>
     <div class="card" id="ekubHeaderCard"></div>
     <div id="winnerBanner" class="winner-box hidden"></div>
+
     <div class="card">
-      <h3>አባላት እና ክፍያ</h3>
+      <!-- ADMIN ADD MEMBER BOX -->
+      <div id="adminAddBox" class="add-box hidden">
+        <h4 style="margin:0 0 8px;">+ አባል በእጅ ጨምር (Add Member)</h4>
+        <div class="row">
+          <div>
+            <input id="newMemberName" type="text" placeholder="የአባሉ ሙሉ ስም" />
+          </div>
+          <div>
+            <input id="newMemberPhone" type="tel" placeholder="ስልክ ቁጥር (09...)" />
+          </div>
+        </div>
+        <button style="margin-top:10px; width:100%;" onclick="addManualMember()">አባሉን መዝግብ</button>
+      </div>
+
+      <h3>አባላት እና ክፍያ (<span id="memberCountLabel">0</span>)</h3>
       <div id="membersList"></div>
+
       <div id="adminControls" class="hidden" style="margin-top:16px;">
         <button class="success" style="width:100%;" onclick="drawLottery()">🎲 እጣ አውጣ (Draw Lottery)</button>
+        <button class="secondary small" style="width:100%; margin-top:8px;" onclick="resetPayments()">🔄 የዚህ ዙር ክፍያዎችን ዳግም አስጀምር (Reset Paid)</button>
       </div>
     </div>
   </div>
@@ -187,7 +210,7 @@
         if (data.user) {
           await sb.from('users').insert({ id: data.user.id, full_name: fullName || email, phone_number: phone || email });
         }
-        msg.innerText = 'ተመዝግበዋል! ኢሜይል ማረጋገጫ ካስፈለገ ያረጋግጡ ወይም ይግቡ።';
+        msg.innerText = 'ተመዝግበዋል! ይግቡ።';
       } else {
         const { error } = await sb.auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -259,7 +282,7 @@
     }).select().single();
 
     if (error) return alert('ስህተት: ' + error.message);
-    await sb.from('ekub_members').insert({ ekub_id: ekub.id, user_id: currentUser.id });
+    await sb.from('ekub_members').insert({ ekub_id: ekub.id, user_id: currentUser.id, has_won: false });
     await loadEkubs();
     togglePanel('createPanel');
   }
@@ -269,7 +292,7 @@
     const { data: ekub } = await sb.from('ekubs').select('*').eq('invite_code', code).maybeSingle();
     if (!ekub) return alert('የተሳሳተ የመጋበዣ ኮድ ነው');
 
-    const { error } = await sb.from('ekub_members').insert({ ekub_id: ekub.id, user_id: currentUser.id });
+    const { error } = await sb.from('ekub_members').insert({ ekub_id: ekub.id, user_id: currentUser.id, has_won: false });
     if (error) return alert('መቀላቀል አልተቻለም: ' + error.message);
     await loadEkubs();
     togglePanel('joinPanel');
@@ -277,6 +300,7 @@
 
   async function openEkub(ekub) {
     activeEkub = ekub;
+    const isAdmin = ekub.admin_id === currentUser.id;
     document.getElementById('dashSection').classList.add('hidden');
     document.getElementById('detailSection').classList.remove('hidden');
     document.getElementById('winnerBanner').classList.add('hidden');
@@ -285,7 +309,39 @@
       <h2>${ekub.name}</h2>
       <p class="muted">መዋጮ: <b>${ekub.amount} ብር</b> | አባላት: <b>${ekub.max_members}</b> | የመጋበዣ ኮድ: <b>${ekub.invite_code}</b></p>
     `;
-    document.getElementById('adminControls').classList.toggle('hidden', ekub.admin_id !== currentUser.id);
+    document.getElementById('adminControls').classList.toggle('hidden', !isAdmin);
+    document.getElementById('adminAddBox').classList.toggle('hidden', !isAdmin);
+    await loadMembers();
+  }
+
+  async function addManualMember() {
+    const name = document.getElementById('newMemberName').value.trim();
+    const phone = document.getElementById('newMemberPhone').value.trim();
+    if (!name) return alert('እባክዎ የአባሉን ስም ያስገቡ');
+
+    const { error } = await sb.from('ekub_members').insert({
+      ekub_id: activeEkub.id,
+      member_name: name,
+      member_phone: phone,
+      has_won: false,
+      has_paid: false
+    });
+
+    if (error) return alert('አባሉን መጨመር አልተቻለም: ' + error.message);
+    document.getElementById('newMemberName').value = '';
+    document.getElementById('newMemberPhone').value = '';
+    await loadMembers();
+  }
+
+  async function togglePaid(memberId, currentStatus) {
+    if (activeEkub.admin_id !== currentUser.id) return;
+    await sb.from('ekub_members').update({ has_paid: !currentStatus }).eq('id', memberId);
+    await loadMembers();
+  }
+
+  async function resetPayments() {
+    if (!confirm('የሁሉንም አባላት ክፍያ ለአዲስ ዙር ዳግም ይጀመር?')) return;
+    await sb.from('ekub_members').update({ has_paid: false }).eq('ekub_id', activeEkub.id);
     await loadMembers();
   }
 
@@ -296,18 +352,33 @@
       .eq('ekub_id', activeEkub.id);
 
     activeMembers = data || [];
+    document.getElementById('memberCountLabel').innerText = `${activeMembers.length} / ${activeEkub.max_members}`;
     const el = document.getElementById('membersList');
     if (!activeMembers.length) { el.innerText = 'አባላት የሉም'; return; }
 
-    el.innerHTML = activeMembers.map(m => `
-      <div class="member-item">
-        <div>
-          <strong>${m.users?.full_name || 'አባል'}</strong><br/>
-          <span class="muted">${m.users?.phone_number || ''}</span>
+    const isAdmin = activeEkub.admin_id === currentUser.id;
+    el.innerHTML = activeMembers.map(m => {
+      const displayName = m.member_name || m.users?.full_name || 'አባል';
+      const displayPhone = m.member_phone || m.users?.phone_number || '';
+      return `
+        <div class="member-item">
+          <div>
+            <strong>${displayName}</strong><br/>
+            <span class="muted">${displayPhone}</span>
+          </div>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
+            <span onclick="togglePaid('${m.id}', ${!!m.has_paid})"
+                  style="cursor:${isAdmin ? 'pointer' : 'default'};"
+                  class="badge ${m.has_paid ? 'paid' : 'unpaid'}">
+              ${m.has_paid ? '✓ ከፍሏል' : 'አልከፈለም'}
+            </span>
+            <span class="badge ${m.has_won ? 'won' : 'wait'}">
+              ${m.has_won ? 'እጣ ደርሶታል' : 'በመጠባበቅ ላይ'}
+            </span>
+          </div>
         </div>
-        <span class="badge ${m.has_won ? 'won' : 'wait'}">${m.has_won ? 'እጣ ደርሶታል' : 'በመጠባበቅ ላይ'}</span>
-      </div>
-    `).join('');
+      `;
+    }).join('');
   }
 
   async function drawLottery() {
@@ -317,12 +388,13 @@
     const winner = eligible[Math.floor(Math.random() * eligible.length)];
     await sb.from('ekub_members').update({ has_won: true }).eq('id', winner.id);
 
+    const winnerName = winner.member_name || winner.users?.full_name || 'አሸናፊ';
     const total = Number(activeEkub.amount) * activeMembers.length;
     const banner = document.getElementById('winnerBanner');
     banner.classList.remove('hidden');
     banner.innerHTML = `
       <h3>🎉 የዚህ ዙር አሸናፊ 🎉</h3>
-      <p style="font-size:20px; font-weight:800; margin:6px 0;">${winner.users?.full_name || 'አሸናፊ'}</p>
+      <p style="font-size:20px; font-weight:800; margin:6px 0;">${winnerName}</p>
       <p class="muted">ጠቅላላ መጠን: <b>${total} ብር</b></p>
     `;
     await loadMembers();
